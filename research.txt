@@ -1,10 +1,54 @@
 RESEARCH FILE
+MAIN COMPONENTS TO CONSIDER
+For each component selection, consider the following 
 
-Components:
+Name of component:
+Link to component / datasheet:
+Functionality: 
+Operating voltage range:
+Current requirements / capacity: Current drawn or supplied, depending on the component.
+Interface / connections: Communication protocol, analog/input, or power connections/pins.
+Cost / availability:
+Reason for selection:
 
+POWER ARCHITECTURE:
+- Ability to turn the device on and off.
+- Recharge the battery inside the device or remove it for charging?
+- Required operating time between charges.
+- Voltage rails needed by the MCU and sensors.
+- Voltage regulation method: LDO, buck, boost, etc.
+- Battery charging and protection circuitry, if needed.
 
+[Add here]
 
+MCU:
+- Size and number of available pins.
+- Built-in Bluetooth/Wi-Fi, if needed.
+- Compatible interfaces for the selected sensors.
+- Power consumption and sleep modes.
 
+[Add here]
 
+BLUETOOTH:
+- May already be included in the MCU.
+- What will it connect to, and what data will it send?
+- Required range.
+- Consider calling this Bluetooth communication since it may both transmit and receive.
 
+[Add here]
+
+HEART RATE SENSOR:
+- Heart rate measurement range and accuracy.
+- Sensor placement and skin contact requirements.
+- Ability to measure during movement.
+- Raw sensor output or built-in heart rate calculation?
+
+[Add here]
+
+IMU:
+- Step counting implemented in our code or built into the sensor?
+- Accelerometer only, or do we also need a gyroscope?
+- Sampling rate and power consumption.
+
+[Add here]
 
