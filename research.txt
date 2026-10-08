@@ -19,7 +19,7 @@ POWER ARCHITECTURE:
 - Voltage regulation method: LDO, buck, boost, etc.
 - Battery charging and protection circuitry, if needed.
 
-[Add here]
+[Add below]
 
 MCU:
 - Size and number of available pins.
@@ -27,8 +27,24 @@ MCU:
 - Compatible interfaces for the selected sensors.
 - Power consumption and sleep modes.
 
+[Add below]
 Arduino Nano ESP32 
-  - Has built in WiFi + BLE *Supports Bluetooth BLE, not Bluetooth Classic
+	- https://store-usa.arduino.cc/products/nano-esp32?srsltid=AU7gw4Ws8c6-lft52x2aEt6ksBz9wfJhnfeaKcYzWcFtiKKTYfxfBi7Q
+	- Has built in WiFi + BLE *Supports Bluetooth BLE, not Bluetooth Classic, small footprint (18x45mm)
+	- Input 5 V USB, 6-21 V VIN pin. Logic operates at 3.3V
+	- Source Current per pin 40 mA
+	- 16 PINS: 14 Digital, 8 Analog, 1xSPI, 1xI2C, 1xUART
+	- $18.30. Available online
+	- Cheap, common ARM architecture. Includes WIFI/Bluetooth already, so no need for external bluetooth. Suitable for low power 
+
+PIC-BLE DEVELOPMENT BOARD (DT100112)
+	- https://www.digikey.com/en/products/detail/microchip-technology/DT100112/11312156
+	- Built in Bluetooth (BLE) module. Also include IMU (not good for our use). USB OR BATTERY POWERED (3 V CR2032)
+	- ONLY POWERABLE VIA INPUT (5V USB). Battery 3.0V Nominal
+	- Average draw of 30 mA to 50 mA. BLE draws 10mA max. When battery 
+	- 16 Standard Pins on mikroBus (Free. 12 analog, all 16I/O., 1 SPI bus, 1 I2C bus, 1 UART) 28 physical interface pins (multiplexed to handle specific functions 	  included, for BLE, others..)
+	- ~25$
+	- Somewhat cheap, recognizable PIC architecture. Very flexible on pins. Include Bluetooth, suitable for low power.
 
 BLUETOOTH:
 - May already be included in the MCU.
@@ -36,7 +52,7 @@ BLUETOOTH:
 - Required range.
 - Consider calling this Bluetooth communication since it may both transmit and receive.
 
-[Add here]
+[Add below]
 
 HEART RATE SENSOR:
 - Heart rate measurement range and accuracy.
@@ -44,12 +60,14 @@ HEART RATE SENSOR:
 - Ability to measure during movement.
 - Raw sensor output or built-in heart rate calculation?
 
-[Add here]
+[Add below]
 
 IMU:
 - Step counting implemented in our code or built into the sensor?
 - Accelerometer only, or do we also need a gyroscope?
 - Sampling rate and power consumption.
+
+[Add below]
 
 Adafruit LSM6DSOX
   - includes a step detector and step counter
