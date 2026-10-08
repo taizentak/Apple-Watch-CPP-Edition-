@@ -27,7 +27,8 @@ MCU:
 - Compatible interfaces for the selected sensors.
 - Power consumption and sleep modes.
 
-[Add here]
+Arduino Nano ESP32 
+  - Has built in WiFi + BLE *Supports Bluetooth BLE, not Bluetooth Classic
 
 BLUETOOTH:
 - May already be included in the MCU.
@@ -50,5 +51,9 @@ IMU:
 - Accelerometer only, or do we also need a gyroscope?
 - Sampling rate and power consumption.
 
-[Add here]
+Adafruit LSM6DSOX
+  - includes a step detector and step counter
+  - can also read acceleration samples and implement filtering, peak detection, and a minimum interval between steps if we want to        count steps on our own.
+  - Has accelerometer which is enough for step counting.
+
 
