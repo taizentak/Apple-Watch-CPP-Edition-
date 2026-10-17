@@ -19,7 +19,26 @@ POWER ARCHITECTURE:
 - Voltage regulation method: LDO, buck, boost, etc.
 - Battery charging and protection circuitry, if needed.
 
-[Add below]
+Adafruit 500 mAh LiPo Battery
+
+Battery charger — Adafruit BQ24074
+- https://www.adafruit.com/product/4755
+- Rechargeable single-cell LiPo/Li-ion charger with USB-C input and power-path management. Can power the device while charging the battery.
+- Input voltage: 5–10 V. Battery: 3.7 V nominal, 4.2 V fully charged.
+- Adjustable charging current: 500 mA, 1000 mA, or 1500 mA. Maximum load output current: 1.5 A.
+- USB-C charging input, JST battery connector, and separate load output. Load voltage approximately 3–4.4 V.
+- ~$14.95. Available from Adafruit.
+- Suitable for prototyping a rechargeable wearable. Built-in power-path management simplifies charging and operation, although a separate voltage regulator and appropriate battery protection are still needed. 
+
+Pololu S7V8F3 Buck Boost Converter
+- https://www.pololu.com/product/2122
+- Step-up/step-down (buck-boost) voltage regulator module that maintains a constant 3.3 V output from a single-cell LiPo battery.
+- Operating input voltage: 2.7–11.8 V. Fixed output voltage: 3.3 V.
+- Output current: approximately 500 mA–1 A depending on input voltage and operating conditions. Quiescent current below 0.1 mA.
+- Connections: VIN, GND, VOUT, and SHDN (shutdown). No communication interface required. Supports a physical power switch through the shutdown pin.
+- Efficiency typically 80–95%. Dimensions: 11 × 17 × 3 mm.
+- ~$9.95. Available from Pololu, currently listed for backorder.
+- Compact, efficient, and compatible with a 3.7 V LiPo battery throughout its normal discharge range. Provides a stable 3.3 V supply without needing to assemble an SMD regulator circuit. Suitable for powering our MCU and sensors, provided the total peak current remains within the module's capabilities.
 
 MCU:
 - Size and number of available pins.
@@ -46,13 +65,20 @@ PIC-BLE DEVELOPMENT BOARD (DT100112)
 	- ~25$
 	- Somewhat cheap, recognizable PIC architecture. Very flexible on pins. Include Bluetooth, suitable for low power.
 
+Seeed Studio XIAO nRF52840 and or SENSE
+- https://wiki.seeedstudio.com/XIAO_BLE/
+- ARM Cortex-M4 microcontroller operating at 64 MHz with built-in Bluetooth Low Energy. Designed for compact, low-power wireless applications.
+- Supports a single-cell 3.7 V LiPo battery through dedicated battery pads. USB-C provides 5 V for programming and charging. Uses 3.3 V logic.
+- Standby consumption below 5 µA under specified conditions. Integrated battery charger supports approximately 50 mA or 100 mA charging.
+- 11 GPIO pins, 6 ADC inputs, 1 I²C, 1 SPI, and 1 UART. Includes onboard battery charging and battery voltage monitoring.
+- Compact dimensions: 21 × 17.8 mm. Available from Seeed Studio and electronics distributors.
+- Excellent candidate for a wearable fitness tracker due to its small size, low power consumption, and integrated battery charging. BLE supports communication with a smartphone, while I²C can connect the IMU and heart rate sensor. No separate battery charger or main 3.3 V regulator module should be necessary for a basic prototype, subject to the board's power limits. If we choose SENSE option, we can also eliminate the need to select an IMU. Only problem is cant expose charging board to change
+
 BLUETOOTH:
 - May already be included in the MCU.
 - What will it connect to, and what data will it send?
 - Required range.
 - Consider calling this Bluetooth communication since it may both transmit and receive.
-
-[Add below]
 
 HEART RATE SENSOR:
 - Heart rate measurement range and accuracy.
@@ -62,6 +88,25 @@ HEART RATE SENSOR:
 
 [Add below]
 
+MAX30102 
+- https://www.analog.com/en/products/max30102.html
+- Optical heart rate and blood oxygen (SpO₂) sensor. Includes red and infrared LEDs, a photodetector, and ambient light rejection.
+- Operating voltage: 1.8 V sensor supply, 3.1–5.0 V LED supply. Breakout-board voltage requirements vary.
+- Typical sensor supply current around 0.6 mA during specified measurement configurations, excluding LED current. Shutdown current approximately 0.7 µA.
+- I²C communication. Provides raw optical measurements that require processing to calculate heart rate.
+- Commonly available as inexpensive breakout modules; price depends on manufacturer and distributor.
+- Cheap and widely used for Arduino projects. Good for initial heart rate measurement and algorithm development, although wrist movement can introduce significant measurement errors. Will need to design some deep optical cavity for it, or
+ 
+MAX30101 
+- https://www.analog.com/en/products/max30101.html
+- Optical heart rate and SpO₂ sensor with red, infrared, and green LEDs. Designed for wearable health monitoring.
+- Operating voltage: 1.8 V sensor supply and separate LED supply, nominally 5 V. Breakout boards may include voltage regulation.
+- Low-power heart rate operation below 1 mW under specified conditions. Typical shutdown current approximately 0.7 µA.
+- I²C communication. Programmable sampling rates up to 3200 samples/s. Provides raw PPG data for heart rate calculations.
+- IC pricing starts around $30
+- Good option for a wrist-worn fitness tracker. Multiple LED wavelengths provide flexibility for experimenting with heart rate measurements. Motion artifacts still require filtering or compensation.
+
+
 IMU:
 - Step counting implemented in our code or built into the sensor?
 - Accelerometer only, or do we also need a gyroscope?
@@ -70,8 +115,23 @@ IMU:
 [Add below]
 
 Adafruit LSM6DSOX
-  - includes a step detector and step counter
-  - can also read acceleration samples and implement filtering, peak detection, and a minimum interval between steps if we want to        count steps on our own.
-  - Has accelerometer which is enough for step counting.
+- https://www.adafruit.com/product/4438
+- 6-axis IMU with a 3-axis accelerometer and 3-axis gyroscope. Includes built-in step detection and step counting.
+- Operating voltage: 3–5 V (Adafruit breakout board). Compatible with 3.3 V logic.
+- Low-power sensor. Current consumption depends on operating mode and sampling rate.
+- I2C or SPI communication. Includes 2 interrupt pins. I2C address 0x6A or 0x6B.
+- Accelerometer ranges: ±2, ±4, ±8, ±16 g. Gyroscope ranges: ±125 to ±2000 °/s.
+- ~$12. Available online, depending on stock.
+- Compact and suitable for wearable applications. Built-in step counter reduces MCU processing, but raw acceleration data can also be used to implement our own step-counting algorithm. Gyroscope may be unnecessary for basic step counting.
+
+Adafruit ISM330DHCX
+- https://www.adafruit.com/product/4502
+- Industrial-grade 6-axis IMU with a 3-axis accelerometer and 3-axis gyroscope. Includes built-in step detection, step counting, activity detection, and gesture recognition.
+- Operating voltage: 3–5 V (Adafruit breakout board). Compatible with 3.3 V and 5 V logic.
+- Low-power sensor designed for continuous motion tracking. Current consumption depends on operating mode and sampling frequency.
+- I2C or SPI communication. Includes 2 configurable interrupt pins and STEMMA QT connectors.
+- Accelerometer ranges: ±2, ±4, ±8, ±16 g. Gyroscope ranges: ±125 to ±4000 °/s. Operating temperature: −40°C to +105°C.
+- ~$15–20. Available online.
+- Built-in step counter reduces MCU processing. Can also use raw accelerometer data for custom step-counting algorithms. Offers better temperature stability and a wider gyroscope range than typical consumer IMUs, although these features may be unnecessary for our wearable application.
 
 
