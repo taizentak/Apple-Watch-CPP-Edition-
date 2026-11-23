@@ -6,11 +6,11 @@
  * https://www.analog.com/media/en/technical-documentation/data-sheets/MAX30102.pdf
  */
 #include <Wire.h>
+#include "I2CCommunication.h"
 #if defined(ARDUINO_ARCH_NRF52) && !defined(ARDUINO_ARCH_MBED)
 #include <Adafruit_TinyUSB.h>  // USB Serial support supplied by the nRF52 core.
 #endif
 
-const uint8_t HRS_ADDR = 0x57;
 const uint8_t INT_ENABLE_1 = 0x02;
 const uint8_t INT_ENABLE_2 = 0x03;
 const uint8_t FIFO_WR_PTR = 0x04;
@@ -61,33 +61,6 @@ uint8_t intervalIndex = 0;
 float bpm = 0.0f;
 
 // Same register-address + data transaction as IMU.ino, with ACK checking.
-bool writeRegister(uint8_t reg, uint8_t value)
-{
-  Wire.beginTransmission(HRS_ADDR);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
-}
-
-bool readRegisters(uint8_t reg, uint8_t *data, uint8_t size)
-{
-  Wire.beginTransmission(HRS_ADDR);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false;
-
-  const uint8_t received = Wire.requestFrom(HRS_ADDR, size);
-  if (received != size || Wire.available() < size) {
-    while (Wire.available()) Wire.read();
-    return false;
-  }
-  for (uint8_t i = 0; i < size; ++i) data[i] = (uint8_t)Wire.read();
-  return true;
-}
-
-bool readRegister(uint8_t reg, uint8_t &value)
-{
-  return readRegisters(reg, &value, 1);
-}
 
 void resetBPM()
 {
@@ -108,39 +81,39 @@ void resetBeatDetector()
   signalState = NO_FINGER;
   resetBPM();
   // Preserve totalBeats: it is a session count, not a finger-contact count.
-}
+} 
 
 bool clearFIFO()
 {
-  return writeRegister(FIFO_WR_PTR, 0x00) &&
-         writeRegister(OVF_COUNTER, 0x00) &&
-         writeRegister(FIFO_RD_PTR, 0x00);
+  return writeRegister(HRS_ADDR, FIFO_WR_PTR, 0x00) &&
+         writeRegister(HRS_ADDR, OVF_COUNTER, 0x00) &&
+         writeRegister(HRS_ADDR, FIFO_RD_PTR, 0x00);
 }
 
 bool initializeHeartRateSensor()
 {
   uint8_t value = 0;
-  if (!readRegister(PART_ID, value) || value != 0x15) return false;
-  if (!writeRegister(MODE_CONFIG, 0x40)) return false;  // Software reset.
+  if (!readRegister8(HRS_ADDR, PART_ID, value) || value != 0x15) return false;
+  if (!writeRegister(HRS_ADDR, MODE_CONFIG, 0x40)) return false;  // Software reset.
 
   const uint32_t startedAt = millis();
   do {
-    if (!readRegister(MODE_CONFIG, value)) return false;
+    if (!readRegister8(HRS_ADDR, MODE_CONFIG, value)) return false;
     if ((value & 0x40) == 0) break;
     delay(1);
   } while ((uint32_t)(millis() - startedAt) < 1000);
   if (value & 0x40) return false;
 
   // Configure while conversions are stopped. Polling does not need an INT wire.
-  if (!writeRegister(MODE_CONFIG, 0x80) ||
-      !writeRegister(INT_ENABLE_1, 0x00) ||
-      !writeRegister(INT_ENABLE_2, 0x00) ||
-      !writeRegister(FIFO_CONFIG, 0x40) ||  // Average 4; FIFO rollover disabled.
-      !writeRegister(SPO2_CONFIG, 0x2F) || // 4096 nA, 400 Hz, 411 us / 18 bits.
-      !writeRegister(LED_RED_PA, LED_CURRENT) ||
-      !writeRegister(LED_IR_PA, LED_CURRENT) ||
+  if (!writeRegister(HRS_ADDR,MODE_CONFIG, 0x80) ||
+      !writeRegister(HRS_ADDR,INT_ENABLE_1, 0x00) ||
+      !writeRegister(HRS_ADDR,INT_ENABLE_2, 0x00) ||
+      !writeRegister(HRS_ADDR,FIFO_CONFIG, 0x40) ||  // Average 4; FIFO rollover disabled.
+      !writeRegister(HRS_ADDR,SPO2_CONFIG, 0x2F) || // 4096 nA, 400 Hz, 411 us / 18 bits.
+      !writeRegister(HRS_ADDR,LED_RED_PA, LED_CURRENT) ||
+      !writeRegister(HRS_ADDR,LED_IR_PA, LED_CURRENT) ||
       !clearFIFO() ||
-      !writeRegister(MODE_CONFIG, 0x03)) return false;
+      !writeRegister(HRS_ADDR,MODE_CONFIG, 0x03)) return false;
 
   // Mode 0x03 supplies red + IR samples. Only IR is used here; no SpO2 estimate.
   resetBeatDetector();
@@ -212,20 +185,20 @@ bool processIRSample(uint32_t ir)
 bool readHeartRateSamples()
 {
   uint8_t pointers[3];
-  if (!readRegisters(FIFO_WR_PTR, pointers, sizeof(pointers))) return false;
+  if (!readRegisters(HRS_ADDR,FIFO_WR_PTR, pointers, sizeof(pointers))) return false;
   if (pointers[1] & 0x1F) {
     // Lost samples break the time base. Stop, empty FIFO, and reacquire.
     resetBeatDetector();
     Serial.println(F("FIFO overflow: reacquiring pulse."));
     lastSampleAtMs = millis();
-    return writeRegister(MODE_CONFIG, 0x80) && clearFIFO() &&
-           writeRegister(MODE_CONFIG, 0x03);
+    return writeRegister(HRS_ADDR,MODE_CONFIG, 0x80) && clearFIFO() &&
+           writeRegister(HRS_ADDR,MODE_CONFIG, 0x03);
   }
 
   const uint8_t available = (pointers[0] - pointers[2]) & 0x1F;
   for (uint8_t i = 0; i < available; ++i) {
     uint8_t data[6];
-    if (!readRegisters(FIFO_DATA, data, sizeof(data))) return false;
+    if (!readRegisters(HRS_ADDR,FIFO_DATA, data, sizeof(data))) return false;
     // MAX30102: RED first, IR second; each is 3 bytes, MSB first, 18 valid bits.
     // IMU.ino's two-byte little-endian conversion cannot be reused for this FIFO.
     const uint32_t ir = (((uint32_t)data[3] << 16) |

@@ -34,41 +34,41 @@ const uint8_t MASK_ACCL_SPEED = 0xF0;
 
 void initializePedometer() {
   // Switch to embedded-functions bank
-  writeRegister(EN_SECONDARY, 0x80);
+  writeRegister(IMU_ADDR, EN_SECONDARY, 0x80);
   // Enable advanced register write operation
-  writeRegister(PAGE_RW, 0x40);
+  writeRegister(IMU_ADDR, PAGE_RW, 0x40);
   // Select advanced features page 1
-  writeRegister(PAGE_SEL, 0x11);
+  writeRegister(IMU_ADDR, PAGE_SEL, 0x11);
   // Select PEDO_CMD_REG (0x83)
-  writeRegister(PAGE_ADDR, 0x83);
+  writeRegister(IMU_ADDR, PAGE_ADDR, 0x83);
   // Enable false-positive rejection
-  writeRegister(PAGE_VALUE, 0x04);
+  writeRegister(IMU_ADDR, PAGE_VALUE, 0x04);
   // Return to page 0
-  writeRegister(PAGE_SEL, 0x01);
+  writeRegister(IMU_ADDR, PAGE_SEL, 0x01);
   // Disable advanced register write operation
-  writeRegister(PAGE_RW, 0x00);
+  writeRegister(IMU_ADDR, PAGE_RW, 0x00);
   // Enable pedometer
-  writeRegister(EN_PEDOMETER, 0x08);
+  writeRegister(IMU_ADDR, EN_PEDOMETER, 0x08);
   // Enable MLC for false-positive rejection
-  writeRegister(EN_FALSE_POSITIVE, 0x10);
+  writeRegister(IMU_ADDR, EN_FALSE_POSITIVE, 0x10);
   // Route step detection to INT1
-  writeRegister(INT_STEP_DET, 0x08);
+  writeRegister(IMU_ADDR, INT_STEP_DET, 0x08);
   // Return to main bank
-  writeRegister(EN_SECONDARY, 0x00);
+  writeRegister(IMU_ADDR, EN_SECONDARY, 0x00);
   // Enable embedded-function interrupts on INT1
-  writeRegister(INT_EN, 0x02);
+  writeRegister(IMU_ADDR, INT_EN, 0x02);
   // Set accelerometer to 26 Hz, +/-4g
-  writeRegister(ACCL_SPEED, 0x28);
+  writeRegister(IMU_ADDR, ACCL_SPEED, 0x28);
 }
 
 uint16_t readStepCount() {
   uint16_t totalSteps = 0;
   // Enter embedded-functions bank
-  readWrite8(EN_SECONDARY, MASK_EN_SECONDARY, MASK_EN_SECONDARY);
+  readWrite8(IMU_ADDR, EN_SECONDARY, MASK_EN_SECONDARY, MASK_EN_SECONDARY);
   // Read low and high bytes of the step counter
-  readRegister(STEP_COUNTER_L, totalSteps, 2);
+  readRegister(IMU_ADDR, STEP_COUNTER_L, totalSteps, 2);
   // Return to main bank BEFORE returning from the function
-  readWrite8(EN_SECONDARY, 0x00, MASK_EN_SECONDARY);
+  readWrite8(IMU_ADDR, EN_SECONDARY, 0x00, MASK_EN_SECONDARY);
   return totalSteps;
 }
 
