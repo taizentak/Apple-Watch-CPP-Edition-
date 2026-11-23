@@ -6,6 +6,7 @@
  * https://www.analog.com/media/en/technical-documentation/data-sheets/MAX30102.pdf
  */
 #include <Wire.h>
+#include "Telemetry.h"
 #include "I2CCommunication.h"
 #if defined(ARDUINO_ARCH_NRF52) && !defined(ARDUINO_ARCH_MBED)
 #include <Adafruit_TinyUSB.h>  // USB Serial support supplied by the nRF52 core.
@@ -234,10 +235,25 @@ void setup()
   sensorReady = initializeHeartRateSensor();
   lastRetryAtMs = millis();
   if (!sensorReady) Serial.println(F("MAX30102 initialization failed. Check I2C address 0x57 and power/wiring."));
+  if (!BLE.begin()) { //must start BLE module
+    Serial.println("starting Bluetooth® Low Energy module failed!");
+    while (1)
+      ;
+  }
+  // set advertised local name and service UUID:
+  BLE.setLocalName("Pulse"); //sets name for BLE in discovery
+  BLE.setAdvertisedService(telemetryService); //sets advertised service to telemetry with UUID
+  telemetryService.addCharacteristic(telemetryCharacteristic);// places characteristic inside the service
+  BLE.addService(telemetryService); //regusters that connected
+  // set the initial value for the characteristic:
+  BLE.advertise();
+  Serial.println("BLE Telemetrty Peripheral");
 }
 
 void loop()
 {
+  BLEDevice central = BLE.central();
+
   const uint32_t now = millis();
   if (!sensorReady) {
     if ((uint32_t)(now - lastRetryAtMs) >= 2000) {
@@ -263,11 +279,28 @@ void loop()
     Serial.println(F("MAX30102 sample stream stopped. Restarting..."));
     return;
   }
-  if ((uint32_t)(now - lastReportAtMs) >= 1000) {
-    lastReportAtMs = now;
-    printHeartRate();
+if ((uint32_t)(now - lastReportAtMs) >= 1000) {
+  lastReportAtMs = now;
+  printHeartRate();
+
+  if (BLE.connected() && telemetryCharacteristic.subscribed()) {
+    char message[20];
+
+    if (bpm > 0.0f) {
+      snprintf(message, sizeof(message),
+               "{\"hr\":%u}\n", (unsigned int)(bpm + 0.5f));
+    } else {
+      snprintf(message, sizeof(message), "{\"hr\":null}\n");
+    }
+
+    telemetryCharacteristic.writeValue(
+      (const uint8_t*)message,
+      strlen(message)
+    );
   }
+}
   delay(1);  // Drain FIFO frequently; a 500 ms delay would lose optical samples.
+
 }
 
 uint8_t readHR()
