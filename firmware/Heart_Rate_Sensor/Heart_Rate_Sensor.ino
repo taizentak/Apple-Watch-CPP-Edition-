@@ -296,3 +296,14 @@ void loop()
   }
   delay(1);  // Drain FIFO frequently; a 500 ms delay would lose optical samples.
 }
+
+uint8_t readHR()
+{
+  if (bpm <= 0.0f)
+    return 0;
+
+  if (bpm >= 255.0f)
+    return 255;
+
+  return (uint8_t)(bpm + 0.5f);
+}
