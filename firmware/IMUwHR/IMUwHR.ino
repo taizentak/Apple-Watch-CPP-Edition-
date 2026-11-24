@@ -3,6 +3,8 @@
 #include "Telemetry.h"
 
 void setup() {
+  
+  
   Wire.begin();
   Serial.begin(115200);
   delay(2000);
@@ -30,29 +32,39 @@ void setup() {
 void loop() {
   BLE.poll();
   updateHeartRate();
+
   const uint32_t now = millis();
+
   if ((uint32_t)(now - lastReportAtMs) >= 1000) {
     lastReportAtMs = now;
     printHeartRate();
+
     if (BLE.connected() && telemetryCharacteristic.subscribed()) {
       char message[20];
+
       // Send steps.
       snprintf(message, sizeof(message),
                "{\"steps\":%u}\n", (unsigned int)readStepCount());
+
       telemetryCharacteristic.writeValue(
         (const uint8_t*)message, strlen(message)
       );
-      // Send heart rate.
-      if (bpm > 0.0f) {
+
+      // Send processed heart rate.
+      const uint8_t hr = readHR();
+
+      if (hr > 0) {
         snprintf(message, sizeof(message),
-                 "{\"hr\":%u}\n", (unsigned int)(bpm + 0.5f));
+                 "{\"hr\":%u}\n", (unsigned int)hr);
       } else {
         snprintf(message, sizeof(message), "{\"hr\":null}\n");
       }
+
       telemetryCharacteristic.writeValue(
         (const uint8_t*)message, strlen(message)
       );
     }
   }
+
   delay(1);
 }
