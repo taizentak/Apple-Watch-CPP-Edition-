@@ -32,6 +32,9 @@ const uint8_t MASK_INT_EN = 0x02;
 const uint8_t MASK_INT_STEP_DET = 0x08;
 const uint8_t MASK_ACCL_SPEED = 0xF0;
 
+const uint8_t EMB_FUNC_SRC = 0x64;
+const uint8_t MASK_PEDO_RST_STEP = 0x80;
+
 void initializePedometer() {
   // Switch to embedded-functions bank
   writeRegister(EN_SECONDARY, 0x80);
@@ -70,6 +73,21 @@ uint16_t readStepCount() {
   // Return to main bank BEFORE returning from the function
   readWrite8(EN_SECONDARY, 0x00, MASK_EN_SECONDARY);
   return totalSteps;
+}
+
+void resetStepCount()
+{
+  // Enter embedded-functions bank.
+  readWrite8(IMU_ADDR, EN_SECONDARY,
+             MASK_EN_SECONDARY, MASK_EN_SECONDARY);
+
+  // Request step-counter reset.
+  readWrite8(IMU_ADDR, EMB_FUNC_SRC,
+             MASK_PEDO_RST_STEP, MASK_PEDO_RST_STEP);
+
+  // Return to main bank.
+  readWrite8(IMU_ADDR, EN_SECONDARY,
+             0x00, MASK_EN_SECONDARY);
 }
 
 #endif
