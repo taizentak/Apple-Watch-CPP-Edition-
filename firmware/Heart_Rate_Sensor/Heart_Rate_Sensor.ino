@@ -282,21 +282,6 @@ void loop()
 if ((uint32_t)(now - lastReportAtMs) >= 1000) {
   lastReportAtMs = now;
   printHeartRate();
-
-  if (BLE.connected() && telemetryCharacteristic.subscribed()) {
-    char message[20];
-
-    if (bpm > 0.0f) {
-      snprintf(message, sizeof(message),
-               "{\"hr\":%u}\n", (unsigned int)(bpm + 0.5f));
-    } else {
-      snprintf(message, sizeof(message), "{\"hr\":null}\n");
-    }
-
-    telemetryCharacteristic.writeValue(
-      (const uint8_t*)message,
-      strlen(message)
-    );
   }
 }
   delay(1);  // Drain FIFO frequently; a 500 ms delay would lose optical samples.

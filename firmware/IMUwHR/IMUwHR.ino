@@ -1,4 +1,5 @@
 #include "IMU.h"
+#include "HR.h"
 #include "Telemetry.h"
 
 void setup() {
@@ -11,6 +12,10 @@ void setup() {
     while (1)
       ;
   }
+
+  sensorReady = initializeHeartRateSensor();
+  lastRetryAtMs = millis();
+  if (!sensorReady) Serial.println(F("MAX30102 initialization failed. Check I2C address 0x57 and power/wiring."));
   // set advertised local name and service UUID:
   BLE.setLocalName("Pulse"); //sets name for BLE in discovery
   BLE.setAdvertisedService(telemetryService); //sets advertised service to telemetry with UUID
@@ -23,19 +28,31 @@ void setup() {
 
 
 void loop() {
-  BLEDevice central = BLE.central();
-
-  if (central) {
-    Serial.print("Connected to central: ");
-    Serial.println(central.address());
-    while (central.connected()) {
+  BLE.poll();
+  updateHeartRate();
+  const uint32_t now = millis();
+  if ((uint32_t)(now - lastReportAtMs) >= 1000) {
+    lastReportAtMs = now;
+    printHeartRate();
+    if (BLE.connected() && telemetryCharacteristic.subscribed()) {
       char message[20];
-      snprintf(message, sizeof(message), "{\"steps\":%u}\n", (unsigned int)readStepCount()); // size so far represents 12-16 bytes, (16 max number of steps)
-      telemetryCharacteristic.writeValue((const uint8_t *)message, strlen(message));
-      delay(1000);
+      // Send steps.
+      snprintf(message, sizeof(message),
+               "{\"steps\":%u}\n", (unsigned int)readStepCount());
+      telemetryCharacteristic.writeValue(
+        (const uint8_t*)message, strlen(message)
+      );
+      // Send heart rate.
+      if (bpm > 0.0f) {
+        snprintf(message, sizeof(message),
+                 "{\"hr\":%u}\n", (unsigned int)(bpm + 0.5f));
+      } else {
+        snprintf(message, sizeof(message), "{\"hr\":null}\n");
+      }
+      telemetryCharacteristic.writeValue(
+        (const uint8_t*)message, strlen(message)
+      );
     }
-    // when the central disconnects, print it out:
-    Serial.print(F("Disconnected from central: "));
-    Serial.println(central.address());
   }
+  delay(1);
 }

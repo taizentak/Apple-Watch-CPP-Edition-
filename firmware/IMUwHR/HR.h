@@ -1,7 +1,7 @@
 #ifndef HR_H
 #define HR_H
 
-#include "I2CCommunication.h"  
+#include "I2CCommunication.h"
 
 const uint8_t INT_ENABLE_1 = 0x02;
 const uint8_t INT_ENABLE_2 = 0x03;
@@ -30,12 +30,15 @@ const uint32_t SATURATED_IR = 0x3FFF0;
 const float MIN_PULSE_AMPLITUDE = 15.0f;
 const uint8_t LED_CURRENT = 0x24;  // Approximately 7.2 mA per LED during a pulse.
 
-enum SignalState { NO_FINGER, ACQUIRING, TRACKING, SATURATED };
+enum SignalState { NO_FINGER,
+                   ACQUIRING,
+                   TRACKING,
+                   SATURATED };
 SignalState signalState = NO_FINGER;
 bool sensorReady = false;
 uint32_t latestIR = 0;
-uint32_t totalBeats = 0;        // Detected pulses since this sketch started.
-uint32_t sampleTimeMs = 0;      // Sample clock, independent of FIFO arrival time.
+uint32_t totalBeats = 0;    // Detected pulses since this sketch started.
+uint32_t sampleTimeMs = 0;  // Sample clock, independent of FIFO arrival time.
 uint32_t lastSampleAtMs = 0;
 uint32_t lastReportAtMs = 0;
 uint32_t lastRetryAtMs = 0;
@@ -54,16 +57,14 @@ float bpm = 0.0f;
 
 // Same register-address + data transaction as IMU.ino, with ACK checking.
 
-void resetBPM()
-{
+void resetBPM() {
   intervalCount = 0;
   intervalIndex = 0;
   havePreviousBeat = false;
   bpm = 0.0f;
 }
 
-void resetBeatDetector()
-{
+void resetBeatDetector() {
   warmupSamples = 0;
   baseline = 0.0f;
   filteredPulse = 0.0f;
@@ -73,17 +74,13 @@ void resetBeatDetector()
   signalState = NO_FINGER;
   resetBPM();
   // Preserve totalBeats: it is a session count, not a finger-contact count.
-} 
-
-bool clearFIFO()
-{
-  return writeRegister(HRS_ADDR, FIFO_WR_PTR, 0x00) &&
-         writeRegister(HRS_ADDR, OVF_COUNTER, 0x00) &&
-         writeRegister(HRS_ADDR, FIFO_RD_PTR, 0x00);
 }
 
-bool initializeHeartRateSensor()
-{
+bool clearFIFO() {
+  return writeRegister(HRS_ADDR, FIFO_WR_PTR, 0x00) && writeRegister(HRS_ADDR, OVF_COUNTER, 0x00) && writeRegister(HRS_ADDR, FIFO_RD_PTR, 0x00);
+}
+
+bool initializeHeartRateSensor() {
   uint8_t value = 0;
   if (!readRegister8(HRS_ADDR, PART_ID, value) || value != 0x15) return false;
   if (!writeRegister(HRS_ADDR, MODE_CONFIG, 0x40)) return false;  // Software reset.
@@ -97,15 +94,9 @@ bool initializeHeartRateSensor()
   if (value & 0x40) return false;
 
   // Configure while conversions are stopped. Polling does not need an INT wire.
-  if (!writeRegister(HRS_ADDR,MODE_CONFIG, 0x80) ||
-      !writeRegister(HRS_ADDR,INT_ENABLE_1, 0x00) ||
-      !writeRegister(HRS_ADDR,INT_ENABLE_2, 0x00) ||
-      !writeRegister(HRS_ADDR,FIFO_CONFIG, 0x40) ||  // Average 4; FIFO rollover disabled.
-      !writeRegister(HRS_ADDR,SPO2_CONFIG, 0x2F) || // 4096 nA, 400 Hz, 411 us / 18 bits.
-      !writeRegister(HRS_ADDR,LED_RED_PA, LED_CURRENT) ||
-      !writeRegister(HRS_ADDR,LED_IR_PA, LED_CURRENT) ||
-      !clearFIFO() ||
-      !writeRegister(HRS_ADDR,MODE_CONFIG, 0x03)) return false;
+  if (!writeRegister(HRS_ADDR, MODE_CONFIG, 0x80) || !writeRegister(HRS_ADDR, INT_ENABLE_1, 0x00) || !writeRegister(HRS_ADDR, INT_ENABLE_2, 0x00) || !writeRegister(HRS_ADDR, FIFO_CONFIG, 0x40) ||  // Average 4; FIFO rollover disabled.
+      !writeRegister(HRS_ADDR, SPO2_CONFIG, 0x2F) ||                                                                                                                                                 // 4096 nA, 400 Hz, 411 us / 18 bits.
+      !writeRegister(HRS_ADDR, LED_RED_PA, LED_CURRENT) || !writeRegister(HRS_ADDR, LED_IR_PA, LED_CURRENT) || !clearFIFO() || !writeRegister(HRS_ADDR, MODE_CONFIG, 0x03)) return false;
 
   // Mode 0x03 supplies red + IR samples. Only IR is used here; no SpO2 estimate.
   resetBeatDetector();
@@ -114,8 +105,7 @@ bool initializeHeartRateSensor()
 }
 
 // Called once for EACH FIFO sample, in order, at an effective 100 Hz.
-bool processIRSample(uint32_t ir)
-{
+bool processIRSample(uint32_t ir) {
   latestIR = ir;
   sampleTimeMs += SAMPLE_PERIOD_MS;
   if (ir < MIN_FINGER_IR || ir >= SATURATED_IR) {
@@ -142,8 +132,7 @@ bool processIRSample(uint32_t ir)
     signalState = ACQUIRING;
     return false;
   }
-  if (havePreviousBeat &&
-      (uint32_t)(sampleTimeMs - lastBeatAtMs) > MAX_BEAT_INTERVAL_MS) {
+  if (havePreviousBeat && (uint32_t)(sampleTimeMs - lastBeatAtMs) > MAX_BEAT_INTERVAL_MS) {
     resetBPM();  // A stale BPM must not remain on screen if pulsation stops.
   }
 
@@ -174,35 +163,32 @@ bool processIRSample(uint32_t ir)
   return true;
 }
 
-bool readHeartRateSamples()
-{
+
+bool readHeartRateSamples() {
   uint8_t pointers[3];
-  if (!readRegisters(HRS_ADDR,FIFO_WR_PTR, pointers, sizeof(pointers))) return false;
+  if (!readRegisters(HRS_ADDR, FIFO_WR_PTR, pointers, sizeof(pointers))) return false;
   if (pointers[1] & 0x1F) {
     // Lost samples break the time base. Stop, empty FIFO, and reacquire.
     resetBeatDetector();
     Serial.println(F("FIFO overflow: reacquiring pulse."));
     lastSampleAtMs = millis();
-    return writeRegister(HRS_ADDR,MODE_CONFIG, 0x80) && clearFIFO() &&
-           writeRegister(HRS_ADDR,MODE_CONFIG, 0x03);
+    return writeRegister(HRS_ADDR, MODE_CONFIG, 0x80) && clearFIFO() && writeRegister(HRS_ADDR, MODE_CONFIG, 0x03);
   }
 
   const uint8_t available = (pointers[0] - pointers[2]) & 0x1F;
   for (uint8_t i = 0; i < available; ++i) {
     uint8_t data[6];
-    if (!readRegisters(HRS_ADDR,FIFO_DATA, data, sizeof(data))) return false;
+    if (!readRegisters(HRS_ADDR, FIFO_DATA, data, sizeof(data))) return false;
     // MAX30102: RED first, IR second; each is 3 bytes, MSB first, 18 valid bits.
     // IMU.ino's two-byte little-endian conversion cannot be reused for this FIFO.
-    const uint32_t ir = (((uint32_t)data[3] << 16) |
-                         ((uint32_t)data[4] << 8) | data[5]) & 0x3FFFF;
+    const uint32_t ir = (((uint32_t)data[3] << 16) | ((uint32_t)data[4] << 8) | data[5]) & 0x3FFFF;
     processIRSample(ir);
     lastSampleAtMs = millis();
   }
   return true;
 }
 
-void printHeartRate()
-{
+void printHeartRate() {
   Serial.print(F("Beats: "));
   Serial.print(totalBeats);
   Serial.print(F(" | BPM: "));
@@ -216,8 +202,7 @@ void printHeartRate()
   Serial.println();
 }
 
-uint8_t readHR()
-{
+uint8_t readHR() {
   if (bpm <= 0.0f)
     return 0;
 
@@ -225,6 +210,34 @@ uint8_t readHR()
     return 255;
 
   return (uint8_t)(bpm + 0.5f);
+}
+
+void updateHeartRate() {
+  const uint32_t now = millis();
+  if (!sensorReady) {
+    if ((uint32_t)(now - lastRetryAtMs) >= 2000) {
+      lastRetryAtMs = now;
+      sensorReady = initializeHeartRateSensor();
+      if (!sensorReady) Serial.println(F("MAX30102 not ready. Retrying..."));
+    }
+    delay(1);
+    return;
+  }
+
+  if (!readHeartRateSamples()) {
+    sensorReady = false;
+    resetBeatDetector();
+    lastRetryAtMs = now;
+    Serial.println(F("MAX30102 I2C read failed. Reconnecting..."));
+    return;
+  }
+  if ((uint32_t)(millis() - lastSampleAtMs) > SENSOR_TIMEOUT_MS) {
+    sensorReady = false;
+    resetBeatDetector();
+    lastRetryAtMs = now;
+    Serial.println(F("MAX30102 sample stream stopped. Restarting..."));
+    return;
+  }
 }
 
 #endif
