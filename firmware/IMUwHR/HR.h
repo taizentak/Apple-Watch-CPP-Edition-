@@ -15,6 +15,7 @@ const uint8_t SPO2_CONFIG = 0x0A;
 const uint8_t LED_RED_PA = 0x0C;
 const uint8_t LED_IR_PA = 0x0D;
 const uint8_t PART_ID = 0xFF;
+const uint8_t MASK_MAX30102_SHDN = 0x80;
 
 // 400 conversions/sec, averaged in groups of four = 100 FIFO samples/sec.
 const uint16_t SAMPLE_PERIOD_MS = 10;
@@ -74,6 +75,16 @@ void resetBeatDetector() {
   signalState = NO_FINGER;
   resetBPM();
   // Preserve totalBeats: it is a session count, not a finger-contact count.
+}
+
+void enterHeartRateLowPower() {
+  // MAX30102 MODE_CONFIG bit 7 is SHDN. The configuration registers are
+  // retained while the sensor is shut down, so initialization can restore
+  // normal operation after wake-up.
+  readWrite8(HRS_ADDR, MODE_CONFIG,
+             MASK_MAX30102_SHDN, MASK_MAX30102_SHDN);
+  resetBeatDetector();
+  sensorReady = false;
 }
 
 bool clearFIFO() {
