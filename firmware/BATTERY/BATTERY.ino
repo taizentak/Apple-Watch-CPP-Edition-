@@ -1,6 +1,7 @@
-#define VBAT_ENABLE P0_14
-#define VBAT_READ P0_31
-#define HICHG_PIN P0_13
+#include <Adafruit_TinyUSB.h>
+
+#define VBAT_READ PIN_VBAT
+#define HICHG_PIN PIN_CHARGING_CURRENT
 
 float readBatteryVoltage() {
   pinMode(VBAT_ENABLE, OUTPUT);
@@ -8,21 +9,20 @@ float readBatteryVoltage() {
   delay(2);
 
   analogReadResolution(12);
-  analogReference(AR_INTERNAL2V4);
+  analogReference(AR_INTERNAL_2_4);
   int raw = analogRead(VBAT_READ);
 
   pinMode(VBAT_ENABLE, INPUT);  //1000k and 510k resistor (voltage over 510k, read needs to go backwards to get the value)
-  float adcVoltage = (raw / 4095f) * 2.4f;
+float adcVoltage = (raw / 4095.0f) * 2.4f;
   float batteryVoltage = adcVoltage * ((1510.0) / 510.0);
 
   return batteryVoltage;
 }
 
-uint8_t readBatteryPercentage() {
+uint8_t readBatteryPercentage(float batteryVoltage) {
   float voltageMap[] = { 3.2, 3.4, 3.61, 3.7, 3.75, 3.8, 3.84, 3.87, 3.95, 4.02, 4.11, 4.15, 4.2 };
   uint8_t percentMap[] = { 0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100 };
   const uint8_t numPoints = sizeof(voltageMap) / sizeof(voltageMap[0]);
-  float batteryVoltage = readBatteryVoltage();
   if (batteryVoltage < voltageMap[0]) {
     return percentMap[0];
   }
@@ -41,14 +41,14 @@ uint8_t readBatteryPercentage() {
 void setup() {
   pinMode(HICHG_PIN, OUTPUT);    // Or pin 22 on non-mbed Seeed nRF52 Boards
   digitalWrite(HICHG_PIN, LOW);  // Enables 100 mA charging
-  Serial.begin(9600);
+  Serial.begin(115200);
 }
 
 
 void loop() {
   // put your main code here, to run repeatedly.
   float voltageRead = readBatteryVoltage();
-  uint8_t batteryPercent = readBatteryPercentage();
+  uint8_t batteryPercent = readBatteryPercentage(voltageRead);
   Serial.print("Battery Voltage:");
   Serial.println(voltageRead);
   Serial.print("Battery %:");
