@@ -250,6 +250,12 @@ void loop() {
 
       telemetryCharacteristic.writeValue(
         (const uint8_t*)message, strlen(message));
+
+        uint8_t batteryPercent = readBatteryPercentage(batteryVoltage);
+        snprintf(message,sizeof(message), 
+                "{\"battery\":%u}\n", (unsigned int) batteryPercent);
+                telemetryCharacteristic.writeValue(
+          (const uint8_t*)message, strlen(message));
     }
   }
 
