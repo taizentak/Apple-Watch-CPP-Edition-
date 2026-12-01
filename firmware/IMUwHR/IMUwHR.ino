@@ -5,6 +5,7 @@
 #include "IMU.h"
 #include "HR.h"
 #include "Telemetry.h"
+#include "Battery.h"
 
 // Nano 33 BLE: Arduino pin A3 is the board pin connected to MCU P0.29.
 // Wire the pushbutton between this pin and GND.
@@ -191,10 +192,10 @@ void handleButton() {
 
 void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-
   Wire.begin();
   Serial.begin(115200);
   delay(2000);
+  initializeBattery();
   initializeButtonState();
   attachInterrupt(digitalPinToInterrupt(BUTTON_PIN),
                   wakeButtonISR, FALLING);
