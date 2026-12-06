@@ -1,0 +1,408 @@
+% ECE 3301 Term Project Final Report
+% Prepared for the IEEE Signal Processing Society Conference & Workshop template.
+% In Overleaf, start from the instructor-provided template and replace ieeeconf.tex
+% with this file. The template supplies ieeeconf.cls.
+
+\documentclass[letterpaper,twocolumn,fleqn]{article} 
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{codegray}{gray}{0.94}
+\definecolor{darkblue}{RGB}{0,55,100}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{codegray},
+  keywordstyle=\color{darkblue},
+  showstringspaces=false,
+  numbers=none
+}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Packages
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{ist}
+% add other packages here
+\usepackage{float} %forza
+\usepackage{wrapfig} %forza
+
+\pagestyle{empty}                % no page numbers is default
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Title and Authors
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\title{Pulse: A Bluetooth Low Energy Wearable for Heart-Rate, Step, and Battery Telemetry }
+\author{Tamzeed Haq, and everyone else }
+\date{\today} % date has an empty field.
+% correct for bad hyphenation here
+% \hyphenation{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report documents the design of Pulse, a small embedded wearable intended to collect motion, optical pulse, and battery information and expose the measurements over Bluetooth Low Energy (BLE). The implementation uses a Seeed Studio XIAO nRF52840 listed in the project bill of materials, an external Adafruit LSM6DSOX inertial sensor, a MAX30102 optical sensor, the ArduinoBLE software stack, and the board's battery-monitoring circuit. The firmware communicates with both sensors over the I2C bus, enables the inertial sensor's embedded pedometer, estimates beats per minute (BPM) from the MAX30102 infrared FIFO, and publishes telemetry through a custom BLE service. The accompanying browser dashboard contains a 13-test Node.js suite; those tests pass in the supplied repository snapshot. The report records the preliminary design, hardware and firmware architecture, register-level implementation, debugging decisions, and the verification work supported by the available source. Final physical accuracy measurements, serial screenshots, and the public repository URL still need to be inserted before submission.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Pulse was designed as a compact wearable sensing node for applications such as activity tracking, exercise monitoring, and low-power personal telemetry. The objective was to combine three functions that are commonly found in a smart watch or fitness band: counting steps, estimating heart rate, and reporting the remaining battery level. A useful embedded design must do more than read individual sensors. It must initialize several peripherals, schedule measurements without losing data, process noisy sensor signals, recover from communication faults, and present a stable data interface to a separate device.
+
+The project was motivated by the engineering tradeoff between a small hardware footprint and a meaningful sensing workload. An nRF52840-based board provides a 64-MHz Arm Cortex-M4F processor, BLE radio, I2C peripheral, analog-to-digital converter, and battery-management support in a board small enough for a wearable prototype \cite{nrf52840,seeed}. The external LSM6DSOX supplies the hardware pedometer, while the MAX30102 provides red and infrared photoplethysmography (PPG) samples for pulse detection \cite{max30102,lsm6dso}. BLE was selected because the wearable can act as a peripheral and stream notifications to a phone, laptop, or other central device without a wired data connection. The ArduinoBLE library models this interaction as a service containing one or more characteristics \cite{arduinoble}.
+
+The intended user interaction is simple. After power-up, the device initializes its sensors, advertises itself as ``Pulse,'' and begins a one-second reporting cycle. A connected central subscribes to the telemetry characteristic and receives a compact message containing the current step count, heart-rate estimate, and battery status. A serial terminal remains available for bring-up and debugging. The project therefore exercises several ECE 3301 concepts at once: microcontroller initialization, I2C transactions, register and bit-mask manipulation, periodic scheduling with \texttt{millis()}, analog measurement, serial debugging, and BLE peripheral operation.
+
+The report is organized around the engineering process rather than only the final demo. Section~\ref{sec:preliminary} describes the original design plan and component selection. Section~\ref{sec:diagram} presents the required system diagram. Section~\ref{sec:implementation} explains the hardware and firmware implementation, including the sensor algorithms and data format. Section~\ref{sec:testing} separates source-level verification from bench measurements. Section~\ref{sec:debugging} discusses the main debugging issues, and Section~\ref{sec:conclusion} summarizes the outcome and remaining limitations.
+
+\section{Preliminary Design}
+\label{sec:preliminary}
+
+\subsection{Design objectives}
+The preliminary design established the following functional requirements:
+\begin{enumerate}
+  \item Count steps using the inertial sensor's embedded pedometer rather than continuously running a software acceleration classifier.
+  \item Estimate heart rate from the MAX30102 infrared signal while distinguishing no-finger, acquiring, tracking, and saturated signal conditions.
+  \item Measure the single-cell battery through the board's switched resistor-divider and map the result to an approximate percentage.
+  \item Advertise a BLE peripheral named Pulse and notify a connected central about the latest measurements approximately once per second.
+  \item Keep serial diagnostics available so sensor failures, FIFO overflow, and signal-quality problems are visible during development.
+\end{enumerate}
+
+The plan intentionally divided the firmware into independent modules. A common I2C layer would provide register reads and writes; the motion module would own pedometer configuration and the step counter; the heart-rate module would own MAX30102 initialization and signal processing; the battery module would own ADC conversion and percentage interpolation; and the top-level sketch would schedule work and publish the BLE payload. This decomposition reduced the amount of sensor-specific logic inside the main loop and made it possible to test the battery and heart-rate functions independently during bring-up.
+
+\subsection{Selected hardware}
+The repository's bill of materials identifies the Seeed Studio XIAO nRF52840 as the selected MCU board. The board family documentation describes a 64-MHz nRF52840 with BLE, I2C, ADC capability, and a compact wearable form factor \cite{seeed}. The repository also lists an external Adafruit LSM6DSOX breakout, so the IMU is treated as a separate I2C peripheral in this report. The exact board revision and the group's final wiring should be confirmed against the physical prototype before submission; the integrated sketch still contains an older comment referring to a Nano 33 BLE.
+
+The LSM6DSOX is connected to the I2C bus at address \texttt{0x6A} in the project source. The MAX30102 is connected to the same bus at address \texttt{0x57}. The two addresses allow both devices to share SDA and SCL while using different register maps. The MAX30102 stores red and infrared data in a 32-sample FIFO; each two-channel sample occupies six bytes \cite{max30102}. The project reads only the infrared channel because the immediate goal is heart-rate estimation, not oxygen saturation.
+
+The battery circuit is controlled through the board definitions \texttt{VBAT\_ENABLE}, \texttt{PIN\_VBAT}, and \texttt{PIN\_CHARGING\_CURRENT} in the saved code. The ADC uses a 12-bit conversion and a 2.4-V internal reference. With the resistor divider documented in the source, the battery voltage is reconstructed with
+\begin{equation}
+  V_{\mathrm{bat}} = V_{\mathrm{ADC}}\frac{R_{\mathrm{top}}+R_{\mathrm{bottom}}}{R_{\mathrm{bottom}}}
+  = V_{\mathrm{ADC}}\frac{1510}{510}.
+  \label{eq:battery}
+\end{equation}
+
+Figure~\ref{fig:preliminary} is the original high-level architecture diagram included with the project repository. It captures the early design intent: a 3.7-V battery feeds the power architecture, the MCU coordinates the sensors and Bluetooth path, and a phone or PC receives the data.
+
+\begin{figure}[t]
+\title{Original preliminary hardware architecture diagram supplied with the project repository.}
+\centering
+\includegraphics[width=\columnwidth]{image.png}
+\label{fig:preliminary}
+\end{figure}
+
+\subsection{Power budget and component tradeoff}
+The preliminary research compared a PIC-BLE development board, an Arduino Nano ESP32, and the XIAO nRF52840. The final bill of materials selected the XIAO board, the LSM6DSOX, a MAX30102 breakout, and a 3.7-V, 500-mAh Li-ion battery for an estimated parts total of \$40.29. The power-budget spreadsheet estimates 14.08~mA for the active system, including 12~mA allocated to the board, 0.60~mA for MAX30102 electronics, 0.43~mA for optical LED drive, 0.55~mA for the IMU, and 0.50~mA for other loads. These are planning values rather than measured currents.
+
+\begin{table}[t]
+\title{}{Planning power and battery estimates from the repository}
+\label{tab:power}
+\centering
+\small
+\begin{tabular}{p{0.42\columnwidth}p{0.35\columnwidth}}
+\toprule
+Quantity & Repository estimate \\
+\midrule
+Active current & 14.08 mA \\
+Nominal / minimum cell & 500 / 450 mAh \\
+Usable-charge assumption & 80\% \\
+Continuous active life & 28.4 h nominal; 25.6 h minimum \\
+Sleep current estimate & 0.1037 mA \\
+8 h active + 16 h sleep & 3.50 days nominal; 3.15 days minimum \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The estimate shows why sleep mode is part of the preliminary design rather than an optional feature. The integrated firmware enters low power after a three-second button hold, shuts down the heart-rate sensor, disables the IMU functions, stops BLE advertising, and waits for a button interrupt. The quoted life estimates still require physical current measurement because the spreadsheet includes assumptions for regulator, breakout, radio, and LED loads.
+
+\subsection{Microcontroller concepts}
+The preliminary firmware plan used the following microcontroller concepts:
+\begin{itemize}
+  \item I2C master transactions with repeated-start reads and explicit register addresses;
+  \item bit-field read-modify-write operations for embedded sensor configuration;
+  \item FIFO polling for a sensor that can produce data faster than the application reports it;
+  \item nonblocking periodic scheduling with unsigned elapsed-time comparisons;
+  \item ADC scaling and piecewise-linear interpolation for battery percentage; and
+  \item BLE GATT service and characteristic configuration with notifications.
+\end{itemize}
+
+The plan also included fault recovery. If the MAX30102 did not respond, the firmware would retry initialization. If a FIFO overflow or I2C read failure occurred, the beat detector would reset rather than continue using a corrupted time base. If no finger was detected, the displayed BPM would be cleared instead of retaining a stale value.
+
+\section{System Diagram}
+\label{sec:diagram}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[scale=0.84, transform shape,
+  block/.style={draw, rounded corners, align=center, minimum height=0.62in, minimum width=1.35in, fill=blue!5},
+  smallblock/.style={draw, rounded corners, align=center, minimum height=0.48in, minimum width=1.25in, fill=green!7},
+  arrow/.style={-{Latex[length=2mm]}, thick},
+  note/.style={font=\scriptsize, align=center}
+]
+\node[block] (mcu) {nRF52840\\MCU + BLE\\Top-level scheduler};
+\node[smallblock, above left=0.35in and 0.55in of mcu] (imu) {LSM6DSOX IMU\\I2C 0x6A\\Pedometer};
+\node[smallblock, below left=0.35in and 0.55in of mcu] (hr) {MAX30102\\I2C 0x57\\IR FIFO};
+\node[smallblock, below right=0.35in and 0.55in of mcu] (battery) {Battery divider\\ADC P0\_31\\Enable P0\_14};
+\node[block, right=0.72in of mcu] (ble) {BLE peripheral\\Pulse service\\Notify characteristic};
+\node[block, right=0.72in of ble] (central) {Phone / PC\\BLE central\\Dashboard or logger};
+\node[smallblock, above right=0.32in and 0.55in of mcu] (serial) {USB serial\\115200 baud\\Diagnostics};
+\draw[arrow] (imu) -- node[note,above] {register reads\\and writes} (mcu);
+\draw[arrow] (hr) -- node[note,below] {FIFO samples} (mcu);
+\draw[arrow] (battery) -- node[note,below] {ADC code} (mcu);
+\draw[arrow] (mcu) -- (ble);
+\draw[arrow] (ble) -- node[note,above] {BLE notify\\JSON text} (central);
+\draw[arrow] (mcu) -- (serial);
+\node[draw,dashed,rounded corners,inner sep=0.18in,fit=(imu)(hr)(battery)(mcu),label={[font=\scriptsize]below:embedded firmware boundary}] {};
+\end{tikzpicture}
+\caption{Pulse system block diagram. The nRF52840 coordinates the I2C sensors and ADC, processes the measurements, and publishes the results through a BLE GATT characteristic while retaining a serial diagnostic path.}
+\label{fig:system}
+\end{figure*}
+
+Figure~\ref{fig:system} shows the intended data flow. The LSM6DSOX and MAX30102 are sensor producers, while the battery circuit is sampled on demand. The nRF52840 is the only component that makes decisions: it initializes the peripherals, consumes samples, updates the processing state, and creates the telemetry frames. BLE is used as a publication interface rather than as a command channel in the current implementation. The physical I2C connections are shared, so bus failures can affect both sensors; the firmware therefore checks acknowledgments on the MAX30102 path and returns the IMU to its main register bank after pedometer operations.
+
+\section{Implementation}
+\label{sec:implementation}
+
+\subsection{Hardware and I2C interface}
+The hardware uses a single I2C bus. The common module defines \texttt{IMU\_ADDR = 0x6A} and \texttt{HRS\_ADDR = 0x57}. A write transaction sends the seven-bit device address, register address, and data byte. A read transaction first selects the register, releases the bus with a repeated start, and then requests the desired number of bytes. This matches the MAX30102 read protocol, including the special behavior of the FIFO data register \texttt{0x07}, whose address does not increment while the FIFO read pointer advances \cite{max30102}.
+
+The common code provides both simple register functions and checked bulk reads. The checked function rejects a failed \texttt{endTransmission(false)} or an unexpected number of returned bytes, drains any extra bytes, and reports failure to the caller. This distinction matters for the heart-rate sensor: treating a short I2C transaction as valid would shift the six-byte red/IR sample boundary and create false pulse detections.
+
+\subsection{Pedometer configuration}
+The IMU module enables the embedded pedometer, enables false-positive rejection, routes step detection to the first interrupt path, enables embedded-function interrupts, and selects a 26-Hz accelerometer output rate at a plus-or-minus 4-g range. The configuration uses a main register bank and an embedded-function bank. The firmware changes the bank with a read-modify-write operation, performs the required configuration writes, and returns to the main bank before reading the 16-bit step counter.
+
+The step counter is read as two little-endian bytes. The final code keeps the device address explicit in every I2C call so that the sensor register address cannot accidentally be interpreted as a device address. A reset function also sets the pedometer reset bit in the embedded-function source register and then returns to the main bank. The exact register map is device-specific; the code's advanced-page accesses are consistent with the family of ST IMUs that provide embedded pedometer and step-counter functions \cite{lsm6dso}. The physical board's exact IMU marking should be checked before treating the register constants as portable to another board.
+
+\subsection{Heart-rate acquisition and processing}
+The MAX30102 is initialized by checking the part ID, issuing a software reset, waiting for reset completion, configuring the FIFO and SpO2 registers, setting the red and IR LED pulse amplitude, clearing the FIFO, and enabling red-plus-IR mode. The project uses 400 conversions per second averaged in groups of four, producing an effective sample period of 10 ms or 100 samples per second. Interrupt pins are not required because the firmware polls the FIFO pointers.
+
+The beat detector is intentionally lightweight. For each infrared sample $x[n]$, the firmware updates a slow baseline, subtracts that baseline, and applies a first-order smoothing operation:
+\begin{equation}
+  \begin{aligned}
+    b[n] &= b[n-1] + 0.02(x[n]-b[n-1]),\\
+    p[n] &= p[n-1] + 0.20((x[n]-b[n])-p[n-1]).
+  \end{aligned}
+  \label{eq:hrfilter}
+\end{equation}
+The magnitude of the filtered pulse updates an envelope used to set an adaptive threshold. A 200-sample warm-up period allows the baseline and envelope to settle. Hysteresis requires a negative excursion before a positive crossing can arm the next beat, reducing repeated detections from one waveform peak.
+
+When two or more valid intervals are available, the BPM estimate is computed from a four-interval rolling buffer as
+\begin{equation}
+  \mathrm{BPM} = \frac{60000N}{\sum_{i=1}^{N}\Delta t_i},
+  \qquad 2 \leq N \leq 4,
+  \label{eq:bpm}
+\end{equation}
+where each interval is in milliseconds. Intervals shorter than 300 ms are rejected, which limits accepted detections to below approximately 200 BPM. If the interval exceeds 2000 ms, the rolling BPM state is cleared. The signal state is set to no finger when the IR value is below 10000 and saturated when the value is above the configured saturation threshold. These states are printed to the serial terminal and cause the BLE payload to report a null or zero heart-rate value rather than a stale estimate.
+
+\subsection{Battery measurement}
+The battery module temporarily enables the resistor-divider path, waits 2 ms for the node to settle, configures a 12-bit ADC with the internal 2.4-V reference, and converts the raw code to voltage. The enable pin is changed back to an input after the conversion so the divider does not remain continuously connected. The percentage estimate uses a voltage lookup table from 3.2 V to 4.2 V and linearly interpolates between adjacent entries. This approach is more realistic than a single linear 0--100 percent mapping for a lithium-ion cell, although it remains only an approximation because terminal voltage depends on load, temperature, and cell chemistry.
+
+The battery integration requires one final source correction before the archived integrated sketch can be treated as build-ready. In \texttt{firmware/IMUwHR/IMUwHR.ino}, the telemetry block calls \texttt{readBatteryPercentage(batteryVoltage)} but does not first assign the result of \texttt{readBatteryVoltage()}. The intended sequence is \texttt{float batteryVoltage = readBatteryVoltage();} followed by the percentage conversion. This report preserves the repository's actual state and identifies the correction explicitly rather than claiming a successful firmware build that was not available in the supplied archive.
+
+\subsection{Firmware structure and BLE data path}
+The top-level sketch initializes I2C, serial output, the pedometer, the MAX30102, the battery-control path, and BLE. The device advertises the local name Pulse and exposes a custom 128-bit telemetry service with a readable, notifiable characteristic. Once per second, the loop prints the latest heart-rate information and, if a central is subscribed, sends three compact newline-terminated JSON frames: one for steps, one for heart rate, and one for battery percentage. The dashboard decoder intentionally accepts partial fields and reassembles frames split across BLE packets, so the three updates can be displayed as one current reading even though they are transmitted separately.
+
+The main loop calls \texttt{BLE.poll()} frequently, updates the heart-rate acquisition state, and uses unsigned subtraction for periodic scheduling. This avoids relying on an absolute time comparison and remains correct when \texttt{millis()} wraps. A one-millisecond delay prevents the loop from monopolizing the processor while keeping the polling latency small.
+
+Table~\ref{tab:parameters} summarizes the main implementation parameters extracted from the source code.
+
+\begin{table}[t]
+\title{}{Firmware parameters and interfaces}
+\label{tab:parameters}
+\centering
+\small
+\begin{tabular}{p{0.31\columnwidth}p{0.54\columnwidth}}
+\toprule
+Parameter & Implemented value or behavior \\
+\midrule
+I2C devices & IMU: \texttt{0x6A}; MAX30102: \texttt{0x57} \\
+HR sample timing & 400 conversions/s, average 4, effective 100 Hz \\
+HR warm-up & 200 samples, approximately 2 s \\
+Beat interval limits & 300 ms minimum; 2000 ms stale timeout \\
+Telemetry period & 1000 ms \\
+Serial diagnostics & 115200 baud in integrated sketch \\
+Battery ADC & 12 bit, 2.4-V internal reference \\
+BLE payload & Custom service, readable and notifiable characteristic \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dashboard and data protocol}
+The repository includes a local-first browser dashboard implemented in HTML, CSS, and JavaScript. The dashboard discovers the custom telemetry service using the Nordic-UART-style UUIDs defined in \texttt{Telemetry.h}, but it also supports the standard Bluetooth Heart Rate and Battery services. A browser central receives notifications, validates each JSON field, timestamps the reading locally, and stores recent watch data in the browser. The dashboard can compute hourly step differences from cumulative counts, weekly totals, and CSV export without a cloud backend.
+
+The custom service and characteristic UUIDs are
+\begin{center}
+\small
+\begin{tabular}{p{0.25\columnwidth}p{0.62\columnwidth}}
+\toprule
+Service & \texttt{6e400001-b5a3-f393-e0a9-e50e24dcca9e} \\
+Telemetry characteristic & \texttt{6e400003-b5a3-f393-e0a9-e50e24dcca9e} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The current firmware characteristic is limited to 20 bytes, which is sufficient for each individual frame such as \texttt{\{"steps":123\}\textbackslash n}. Keeping frames small is important because the firmware should not assume that every BLE connection negotiates a large notification MTU.
+
+\section{Testing and Results}
+\label{sec:testing}
+
+Testing was planned in layers so that a failure could be localized. First, each sensor was checked on the I2C bus. Second, the processing modules were observed through serial diagnostics. Third, the BLE advertisement, service discovery, subscription, and notification path were checked with a central device. Finally, the complete system was exercised while walking, placing and removing a finger, and changing the battery voltage. The supplied archive contains no final serial capture, oscilloscope trace, BLE dashboard screenshot, or measured accuracy table. It also contains the unresolved battery-variable issue described above. The results that can be claimed from the supplied files are therefore implementation-level checks and dashboard unit tests; the bracketed items in Table~\ref{tab:benchresults} must be replaced with the group's final hardware observations.
+
+\subsection{Implementation-level verification}
+The source supports the following checks:
+\begin{itemize}
+  \item The MAX30102 initialization checks the expected part ID and reports a failed initialization instead of silently continuing.
+  \item The FIFO reader accounts for the six-byte red/IR sample structure and extracts the three-byte infrared value from the second channel.
+  \item The beat detector has explicit no-finger, acquiring, tracking, and saturated states, and stale BPM values are cleared after a timeout.
+  \item BLE advertisement is configured with the local name Pulse and a custom telemetry service; notifications are sent only after a central subscribes.
+  \item Battery voltage is reconstructed from a documented ADC reference and divider ratio, then clamped and interpolated through a lookup table.
+  \item The integrated source uses one top-level \texttt{setup()} and one \texttt{loop()}, avoiding the duplicate-entry-point problem that occurs if the standalone battery test sketch is copied unchanged into the telemetry sketch.
+\end{itemize}
+
+The browser dashboard test command was run from \texttt{dashboard/} with Node.js 24.22.3:
+\begin{lstlisting}[language=bash]
+node --test tests/*.test.mjs
+13 tests passed; 0 failed
+\end{lstlisting}
+The tests cover BLE pairing and cleanup, custom telemetry decoding, fragmented packets, standard heart-rate decoding, cumulative step calculations, weekly totals, demo-data consistency, and CSV export. This verifies the receiver and data-processing layer; it does not verify the physical radio link or sensor accuracy.
+
+\begin{table}[t]
+\title{}{Required final bench evidence}
+\label{tab:benchresults}
+\centering
+\small
+\begin{tabular}{p{0.30\columnwidth}p{0.22\columnwidth}p{0.31\columnwidth}}
+\toprule
+Test & Expected observation & Final result to insert \\
+\midrule
+I2C scan & Devices at 0x6A and 0x57 & [record addresses] \\
+BLE discovery & Advertises as Pulse & [pass / fail] \\
+Finger removed & No-finger message; BPM cleared & [serial screenshot] \\
+Resting pulse & Stable BPM after warm-up & [BPM and reference] \\
+Walking test & Step counter increases & [steps counted / reported] \\
+Battery test & ADC voltage follows DMM & [voltage error] \\
+Notification test & One payload about every second & [capture or timestamp log] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Proposed accuracy calculations}
+The final demonstration should compare the reported heart rate with a reference pulse measurement and compare the reported steps with a manually counted walking trial. For a heart-rate trial with reference $H_{\mathrm{ref}}$ and reported value $H_{\mathrm{rep}}$, the absolute error should be reported as
+\begin{equation}
+  e_H = |H_{\mathrm{rep}}-H_{\mathrm{ref}}|,
+  \qquad
+  e_{H,\%}=100\frac{e_H}{H_{\mathrm{ref}}}.
+  \label{eq:hrerror}
+\end{equation}
+For a step trial, the corresponding percentage error is
+\begin{equation}
+  e_{S,\%}=100\frac{|S_{\mathrm{rep}}-S_{\mathrm{manual}}|}{S_{\mathrm{manual}}}.
+  \label{eq:steperror}
+\end{equation}
+Battery measurements should report both the DMM voltage and the firmware voltage, because a percentage value alone hides divider and reference errors. A minimum useful final result is a table containing at least three battery voltages, one resting heart-rate trial, one walking trial, and a BLE notification capture.
+
+\section{Challenges and Debugging}
+\label{sec:debugging}
+
+\subsection{Register-bank access and API consistency}
+The largest firmware risk was mixing register-level operations for two different sensors and two different helper APIs. The common I2C functions take a device address before the register address, while early pedometer calls omitted the explicit device address. That mistake could either prevent compilation or direct a transaction to the wrong target. The integrated IMU module now supplies the explicit device address in its read-modify-write operations and returns the IMU to its main bank before the function exits. This is a small change with a large reliability benefit because later code cannot assume a register-bank state left by a previous function.
+
+\subsection{MAX30102 FIFO and signal conditioning}
+The MAX30102 does not behave like a normal auto-incrementing register block when reading \texttt{FIFO\_DATA}. The reader must request the six bytes of a complete red-plus-IR sample from the same register address. The firmware initially needed an explicit distinction between the IMU's little-endian two-byte reads and the MAX30102's three-byte, most-significant-byte-first FIFO fields. The final heart-rate module builds the infrared value from bytes three through five and masks it to 18 valid bits.
+
+Raw PPG data also contains a large DC component and motion-sensitive noise. A fixed threshold was not sufficient for different finger placement and LED coupling, so the algorithm subtracts a moving baseline, smooths the AC component, and derives a slowly varying envelope. Hysteresis and minimum interval rejection address double-counting. The remaining limitation is that this is a prototype beat detector; it is not a clinically validated algorithm and should not be described as a medical measurement.
+
+\subsection{Fault recovery and stale data}
+A sensor can be physically present but temporarily stop producing valid data. The firmware therefore treats an I2C failure, FIFO overflow, or three-second sample timeout as a recoverable condition. It clears the beat detector and retries sensor initialization. This is preferable to displaying the last good BPM indefinitely. The same principle applies to the no-finger state: the user should see an acquiring or no-finger message instead of a stale heart-rate value.
+
+\subsection{Battery integration and build readiness}
+The battery code was initially written as a standalone sketch with its own \texttt{setup()} and \texttt{loop()}. That structure is useful for isolating ADC behavior, but it cannot be combined directly with the BLE telemetry sketch because an Arduino build can have only one entry-point pair. The integration step moves the voltage and percentage functions into a header and calls them from the single telemetry scheduler. The charger-control pin remains explicit so battery measurement does not accidentally change the charging state without a documented design decision.
+
+Inspection of the supplied integrated sketch found one remaining build blocker: the telemetry block calls \texttt{readBatteryPercentage(batteryVoltage)} but does not first assign the result of \texttt{readBatteryVoltage()}. The intended sequence is:
+\begin{lstlisting}[language=C]
+float batteryVoltage = readBatteryVoltage();
+uint8_t batteryPercent =
+    readBatteryPercentage(batteryVoltage);
+\end{lstlisting}
+This report records the finding rather than claiming a successful end-to-end firmware build that was not available in the supplied archive.
+
+\subsection{Remaining hardware-debug items}
+The available source does not include a WHO\_AM\_I check for the IMU, a final schematic, or a captured I2C trace. The register map is therefore tied to the intended LSM6DSOX/LSM6DSO-family embedded-function interface and should be verified against the exact IMU marking on the group's board. The repository also contains an early README sentence referring to a PIC-BLE board, while the bill of materials, dashboard, and battery code identify the XIAO nRF52840 as the finalized platform. These documentation inconsistencies should be resolved in the public repository so that the report, source, and hardware all describe the same revision.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Pulse demonstrates a meaningful embedded-system architecture: a small nRF52840 platform shares an I2C bus between an LSM6DSOX motion sensor and a MAX30102 optical sensor, performs local signal processing, samples battery state through an ADC, and exposes a low-rate telemetry interface over BLE. The modular firmware structure makes the design understandable and supports fault recovery, serial diagnostics, and future extension. The dashboard's 13 automated tests passed, providing evidence that the receiver-side parser and BLE connection-state handling are coherent. The most important engineering lessons were to keep device-specific register operations behind clear interfaces, treat sensor FIFOs according to their documented data format, and distinguish a valid measurement from the last value that happened to be available.
+
+The current source provides the major firmware components, but the final report is not complete until the group inserts the real team information, repository URL, board revision, the one-line battery integration fix, and bench evidence. Remaining technical limitations include the prototype nature of the heart-rate detector, the absence of a validated accuracy study, dependence on the exact IMU register map, and the fact that battery percentage is an approximate voltage-based estimate. Future work should add an IMU identity check, use a more robust motion-artifact rejection method, record notification timestamps, and test the full wearable over battery discharge rather than only at fixed voltage points.
+
+\section*{Acknowledgments}
+The authors thank the ECE 3301 instructional staff for the embedded-systems design guidance and laboratory resources used during development.
+
+\begin{thebibliography}{8}
+
+\bibitem{template}
+IEEE Signal Processing Society, ``IEEE Signal Processing Society Conference \& Workshop Template,'' Overleaf, 2026. [Online]. Available: \url{}{https://www.overleaf.com/latex/templates/ieee-signal-processing-society-conference-and-workshop-template/xdqvgfmfghwj}
+
+\bibitem{nrf52840}
+Nordic Semiconductor, ``nRF52840 Product Specification,'' latest ed. [Online]. Available: \url{https://docs.nordicsemi.com/bundle/ps_nrf52840/page/keyfeatures_html5.html}
+
+\bibitem{seeed}
+Seeed Studio, ``Getting Started with Seeed Studio XIAO nRF52840 Series,'' 2026. [Online]. Available: \url{https://wiki.seeedstudio.com/XIAO_BLE/}
+
+\bibitem{max30102}
+Analog Devices, ``MAX30102: High-Sensitivity Pulse Oximeter and Heart-Rate Sensor for Wearable Health,'' Rev. 1, Nov. 2018. [Online]. Available: \url{https://www.analog.com/media/en/technical-documentation/data-sheets/max30102.pdf}
+
+\bibitem{lsm6dso}
+STMicroelectronics, ``LSM6DSO: 6-axis IMU with embedded functions,'' DS12140, Rev. 3. [Online]. Available: \url{https://www.st.com/resource/en/datasheet/lsm6dso.pdf}
+
+\bibitem{arduinoble}
+Arduino, ``ArduinoBLE library documentation,'' Arduino Libraries, 2026. [Online]. Available: \url{https://github.com/arduino-libraries/ArduinoBLE/blob/master/docs/readme.md}
+
+\bibitem{bluetooth}
+Bluetooth SIG, ``Bluetooth Core Specification,'' Version 5.4, 2023. [Online]. Available: \url{https://www.bluetooth.com/specifications/specs/core-specification-5-4/}
+
+\bibitem{code}
+Group 9, ``Apple-Watch-CPP-Edition,'' project source repository, 2026. The final public GitHub URL should replace the repository placeholder in the submitted copy.
+
+\end{thebibliography}
+
+\appendix
+\section{Source File Organization}
+\label{sec:appendix}
+
+The accompanying source package is organized as follows:
+\begin{itemize}
+  \item \texttt{firmware/IMUwHR/IMUwHR.ino}: integrated setup, scheduler, low-power state machine, BLE initialization, and telemetry publishing;
+  \item \texttt{firmware/IMUwHR/I2CCommunication.h}: shared I2C transactions for the IMU and MAX30102;
+  \item \texttt{firmware/IMUwHR/IMU.h}: pedometer initialization, step-counter readout, and reset operation;
+  \item \texttt{firmware/IMUwHR/HR.h}: MAX30102 initialization, FIFO polling, signal conditioning, beat detection, and BPM reporting;
+  \item \texttt{firmware/IMUwHR/Battery.h}: switched battery-divider ADC measurement and voltage-to-percentage interpolation;
+  \item \texttt{firmware/IMUwHR/Telemetry.h}: BLE service and characteristic declarations; and
+  \item \texttt{dashboard/}: browser BLE receiver, dashboard UI, protocol decoder, and automated tests.
+\end{itemize}
+
+The telemetry frames are intentionally human-readable so they can be inspected with a generic BLE central. The integrated firmware sends representative frames in this form:
+\begin{lstlisting}[language=C]
+{"steps":123}\n
+{"hr":72}\n
+{"battery":88}\n
+\end{lstlisting}
+The exact values in this example are illustrative; the final submission should include a screenshot or log containing actual values produced by the group's hardware. The current integrated sketch must also assign \texttt{batteryVoltage} from \texttt{readBatteryVoltage()} before sending the battery frame.
+
+\end{document}
