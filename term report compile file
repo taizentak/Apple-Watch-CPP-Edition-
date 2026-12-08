@@ -47,7 +47,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \title{Pulse: A Bluetooth Low Energy Wearable for Heart-Rate, Step, and Battery Telemetry }
-\author{Tamzeed Haq, and everyone else }
+\author{{{Tamzeed Haq, Anthony Mardoyan, Taizen Takahashi, Devionte Abels, Christopher Zarate}}}
 \date{\today} % date has an empty field.
 % correct for bad hyphenation here
 % \hyphenation{}
@@ -245,7 +245,7 @@ BLE payload & Custom service, readable and notifiable characteristic \\
 \subsection{Dashboard and data protocol}
 The repository includes a local-first browser dashboard implemented in HTML, CSS, and JavaScript. The dashboard discovers the custom telemetry service using the Nordic-UART-style UUIDs defined in \texttt{Telemetry.h}, but it also supports the standard Bluetooth Heart Rate and Battery services. A browser central receives notifications, validates each JSON field, timestamps the reading locally, and stores recent watch data in the browser. The dashboard can compute hourly step differences from cumulative counts, weekly totals, and CSV export without a cloud backend.
 
-The custom service and characteristic UUIDs are
+
 \begin{center}
 \small
 \begin{tabular}{p{0.25\columnwidth}p{0.62\columnwidth}}
@@ -281,25 +281,6 @@ node --test tests/*.test.mjs
 \end{lstlisting}
 The tests cover BLE pairing and cleanup, custom telemetry decoding, fragmented packets, standard heart-rate decoding, cumulative step calculations, weekly totals, demo-data consistency, and CSV export. This verifies the receiver and data-processing layer; it does not verify the physical radio link or sensor accuracy.
 
-\begin{table}[t]
-\title{}{Required final bench evidence}
-\label{tab:benchresults}
-\centering
-\small
-\begin{tabular}{p{0.30\columnwidth}p{0.22\columnwidth}p{0.31\columnwidth}}
-\toprule
-Test & Expected observation & Final result to insert \\
-\midrule
-I2C scan & Devices at 0x6A and 0x57 & [record addresses] \\
-BLE discovery & Advertises as Pulse & [pass / fail] \\
-Finger removed & No-finger message; BPM cleared & [serial screenshot] \\
-Resting pulse & Stable BPM after warm-up & [BPM and reference] \\
-Walking test & Step counter increases & [steps counted / reported] \\
-Battery test & ADC voltage follows DMM & [voltage error] \\
-Notification test & One payload about every second & [capture or timestamp log] \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \subsection{Proposed accuracy calculations}
 The final demonstration should compare the reported heart rate with a reference pulse measurement and compare the reported steps with a manually counted walking trial. For a heart-rate trial with reference $H_{\mathrm{ref}}$ and reported value $H_{\mathrm{rep}}$, the absolute error should be reported as
