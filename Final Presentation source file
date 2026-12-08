@@ -1,0 +1,564 @@
+\documentclass[a4paper,landscape,12pt]{extarticle}
+\usepackage[left=0.5in,right=0.5in,top=0.4in,bottom=0.55in]{geometry}
+
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{multicol}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{circuitikz}
+
+% ---------- Listings (code blocks) ----------
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\Large,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{gray},
+  stringstyle=\color{teal},
+  numbers=left,
+  numberstyle=\Large\color{gray},
+  frame=single,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\author{Tamzeed Haq}
+
+% Page style with slide numbers
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[R]{\Large\thepage\ / \pageref{LastPage}}
+
+% Header (expects cpp_logo.png in same folder)
+\newcommand{\slideheader}[2]{%
+\noindent
+\includegraphics[height=0.5in]{cpp_logo.png}%
+\hspace{0.3in}%
+{\Large \uline{#1 \hfill #2}}%
+\par\vspace{0.4in}
+}
+
+\begin{document}
+\begin{huge}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 1 - Title Slide
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{ECE 3301}{Group 9}
+
+\vspace{1.0in}
+\begin{center}
+{\Huge \textbf{ECE 3301 Term Project — Final Presentation}}
+
+\vspace{0.35in}
+{\LARGE Pulse Smart Watch}\\
+\vspace{0.15in}
+{\LARGE \textbf{Tamzeed Haq, Anthony Mardoyan, Taizen Takahashi, Devionte Abels, Christopher Zarate}}
+
+\vspace{0.35in}
+{\Large December 01, 2026}
+\end{center}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 2 - Project Overview
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Project Overview}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+\vspace{0.2in}
+
+\begin{itemize}
+  \item Objective: Develop an affordable wearable health-monitoring prototype.
+  \item Functionality: Collect and process sensor data using an ARM Cortex-M4 development board and transmit it through Bluetooth.
+  \item Application: Track heart rate and physical activity through a real-time dashboard.
+  \item Concepts: Sensor integration, embedded firmware development, I2C communication, GPIO, interrupts, Bluetooth communication, and real-time data visualization.
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 3 - Project Features
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Project Features}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+\vspace{0.2in}
+
+\begin{itemize}
+  \item Detects walking motion and tracks step count.
+  \item Measures heart rate using an optical sensor.
+  \item Transmits collected data wirelessly through Bluetooth.
+  \item Displays heart rate and step count on a real-time dashboard.
+  \item Uses a pushbutton to reset the step count.
+  \item Includes a sleep mode to reduce power consumption.
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 4 - Project Hardware
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Project Hardware}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+\vspace{0.1in}
+
+\begin{itemize}
+  \setlength{\itemsep}{2pt}
+
+  \item Seeed Studio XIAO nRF52840
+    \begin{itemize}
+      \setlength{\itemsep}{0pt}
+      \item ARM Cortex-M4 microcontroller with built-in Bluetooth.
+      \item Processes sensor data and controls system operation.
+    \end{itemize}
+
+  \item LSM6DSOX IMU Sensor
+    \begin{itemize}
+      \setlength{\itemsep}{0pt}
+      \item Motion detection and step counting.
+      \item Communicates through I2C.
+    \end{itemize}
+
+  \item MAX30102 Heart-Rate Sensor
+    \begin{itemize}
+      \setlength{\itemsep}{0pt}
+      \item Optical heart-rate detection.
+      \item Communicates through I2C.
+    \end{itemize}
+
+  \item Pushbutton Switch
+    \begin{itemize}
+      \item Controls step-count reset and sleep mode.
+    \end{itemize}
+
+  \item 3.7 V LiPo Battery
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 5 - Hardware Schematic
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Hardware Schematic}{Group 9}
+
+\begin{center}
+  \includegraphics[width=0.95\textwidth,
+  height=0.72\textheight,keepaspectratio]{image4.png}
+\end{center}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 6 - System Block Diagram
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{System Block Diagram}{Group 9}
+
+\begin{center}
+  \includegraphics[width=0.95\textwidth,
+  height=0.72\textheight,keepaspectratio]{image5.png}
+\end{center}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 7 - Software Design
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Software Design}{Group 9}
+
+\vspace{0.3in}
+
+\begin{multicols}{2}
+
+\textbf{Firmware Development}
+
+\begin{itemize}
+  \item Arduino IDE and C/C++
+  \item I2C sensor communication
+  \item Firmware organized into separate files
+\end{itemize}
+
+\columnbreak
+
+\textbf{Communication and Tools}
+
+\begin{itemize}
+  \item Bluetooth Low Energy (BLE)
+  \item Dashboard for real-time data visualization
+  \item GitHub for code sharing and team collaboration
+\end{itemize}
+
+\end{multicols}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 8 - Step Counting Implementation
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Step Counting Implementation}{Group 9}
+
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Pedometer Configuration}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image6.png}
+\end{center}
+
+\begin{itemize}
+  \item Communicate with the IMU using I2C.
+  \item Enable the built-in step counter.
+  \item Enable false step rejection.
+  \item Configure the accelerometer.
+\end{itemize}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Reading Step Count}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image7.png}
+\end{center}
+
+\begin{itemize}
+  \item Access the sensor registers.
+  \item Read the step count using I2C.
+  \item Return the total number of steps.
+\end{itemize}
+
+\end{minipage}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 9 - Heart Rate Implementation
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Heart Rate Implementation}{Group 9}
+
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Sensor Configuration}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image8.png}
+\end{center}
+
+\begin{itemize}
+  \item Communicate with the sensor using I2C.
+  \item Set the sensor sampling rate.
+  \item Configure the red and infrared LEDs.
+  \item Start collecting sensor data.
+\end{itemize}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Heart Rate Calculation}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image9.png}
+\end{center}
+
+\begin{itemize}
+  \item Detect heartbeats.
+  \item Measure the time between beats.
+  \item Average recent beat intervals.
+  \item Calculate heart rate in BPM.
+\end{itemize}
+
+\end{minipage}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 10 - Bluetooth Communication
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Bluetooth Communication}{Group 9}
+
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Bluetooth Setup}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image10.png}
+\end{center}
+
+\begin{itemize}
+  \item Start Bluetooth.
+  \item Name the device ``Pulse.''
+  \item Set up Bluetooth communication.
+  \item Allow other devices to find Pulse.
+\end{itemize}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Data Transmission}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image11.png}
+\end{center}
+
+\begin{itemize}
+  \item Check the Bluetooth connection.
+  \item Send the total step count.
+  \item Send the current heart rate.
+  \item Send data every second.
+\end{itemize}
+
+\end{minipage}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 11 - Pushbutton and Power Management
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Pushbutton and Power Management}{Group 9}
+
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Pushbutton Control}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image12.png}
+\end{center}
+
+\begin{itemize}
+  \item Detect button presses.
+  \item Reset steps with a short press.
+  \item Hold for three seconds and release to enter sleep mode.
+\end{itemize}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\vspace{0pt}
+
+\begin{center}
+\textbf{Power Management}
+
+\vspace{0.15in}
+
+\includegraphics[width=\linewidth,
+height=2.5in,keepaspectratio]{image13.png}
+\end{center}
+
+\begin{itemize}
+  \item Stop both sensors.
+  \item Stop Bluetooth communication.
+  \item Enter low-power mode.
+  \item Press the button to wake up.
+\end{itemize}
+
+\end{minipage}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 12 - Dashboard Interface
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Dashboard Interface}{Group 9}
+
+\begin{center}
+  \includegraphics[width=0.90\textwidth,
+  height=0.50\textheight,keepaspectratio]{image14.png}
+\end{center}
+
+\leftskip 0.7in \rightskip 0.7in
+
+\begin{itemize}
+  \item Receive data through Bluetooth.
+  \item Display heart rate and step count.
+  \item Track progress toward a daily step goal.
+  \item Shows battery percentage.
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 13 - Live Demo
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Live Demonstration}{Group 9}
+
+\vspace*{\fill}
+
+\begin{center}
+{\fontsize{60}{72}\selectfont \textbf{Live Demo}}
+\end{center}
+
+\vspace*{\fill}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 14 - Challenges and Debugging
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Challenges and Debugging}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+
+\textbf{Hardware Assembly}
+\begin{itemize}
+  \item Soldering and connecting hardware components.
+\end{itemize}
+
+\textbf{Pushbutton Interrupt}
+\begin{itemize}
+  \item Microcontroller would get stuck during on/off operation.
+  \item Moved interrupt initialization to setup() and cleared
+  the flag instead.
+\end{itemize}
+
+\textbf{Activity Tracking}
+\begin{itemize}
+  \item Difficulty tracking activity 24/7.
+  \item Focused on tracking steps and heart rate while
+  the device is active.
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 15 - Final Status and Evaluation
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Final Status and Evaluation}{Group 9}
+
+\vspace{0.3in}
+
+\noindent
+\begin{minipage}[t]
+{0.48\textwidth}
+\raggedright
+
+\textbf{Completed Features}
+
+\begin{itemize}
+  \item Step counting
+  \item Heart-rate measurement
+  \item Bluetooth communication with the dashboard
+  \item Pushbutton control and sleep/wake functionality
+  \item Reads battery voltage and maps to discharge curve,configures charging
+\end{itemize}
+
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\raggedright
+
+\textbf{Current Limitations}
+
+\begin{itemize}
+  \item No continuous 24/7 activity tracking
+  \item Limited health tracking compared to current
+  smartwatches
+  \item Prototype is not yet designed for everyday wear
+\end{itemize}
+
+\end{minipage}
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 16 - Conclusion
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{Conclusion}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+\vspace{0.3in}
+
+\begin{itemize}
+  \raggedright
+  \item Developed a low-cost prototype to monitor steps
+ and heart rate.
+  \item Applied microcontroller concepts to a real-world
+  application.
+  \item Improved our understanding of hardware and software
+  integration.
+  \item Learned the importance of testing and troubleshooting
+  throughout the development process.
+\end{itemize}
+
+\leftskip 0in \rightskip 0in
+
+\newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% SLIDE 17 - AI Reflection
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\slideheader{AI Reflection}{Group 9}
+
+\leftskip 0.7in \rightskip 0.7in
+\vspace{0.5in}
+
+\raggedright
+
+We used AI tools to help review and understand portions
+of our code, check for errors, improve the organization
+of our presentation slides, and better understand
+concepts that we were confused about. We also double-checked
+the information provided by AI to make sure it was
+accurate and that we understood it.
+
+\leftskip 0in \rightskip 0in
+
+\end{huge}
+\end{document}
