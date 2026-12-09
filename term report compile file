@@ -323,7 +323,7 @@ uint8_t batteryPercent =
 This report records the finding rather than claiming a successful end-to-end firmware build that was not available in the supplied archive.
 
 \subsection{Remaining hardware-debug items}
-The available source does not include a WHO\_AM\_I check for the IMU, a final schematic, or a captured I2C trace. The register map is therefore tied to the intended LSM6DSOX/LSM6DSO-family embedded-function interface and should be verified against the exact IMU marking on the group's board. The repository also contains an early README sentence referring to a PIC-BLE board, while the bill of materials, dashboard, and battery code identify the XIAO nRF52840 as the finalized platform. These documentation inconsistencies should be resolved in the public repository so that the report, source, and hardware all describe the same revision.
+The available source does not include a WHO\_AM\_I check for the IMU, a final schematic, or a captured I2C trace. The register map is therefore tied to the intended LSM6DSOX/LSM6DSO-family embedded-function interface and should be verified against the exact IMU marking on the group's board.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -359,7 +359,7 @@ Arduino, ``ArduinoBLE library documentation,'' Arduino Libraries, 2026. [Online]
 Bluetooth SIG, ``Bluetooth Core Specification,'' Version 5.4, 2023. [Online]. Available: \url{https://www.bluetooth.com/specifications/specs/core-specification-5-4/}
 
 \bibitem{code}
-Group 9, ``Apple-Watch-CPP-Edition,'' project source repository, 2026. The final public GitHub URL should replace the repository placeholder in the submitted copy.
+Group 9, ``Apple-Watch-CPP-Edition,'' \url{https://github.com/taizentak/Apple-Watch-CPP-Edition-.git.}
 
 \end{thebibliography}
 
